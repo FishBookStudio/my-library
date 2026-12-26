@@ -488,13 +488,314 @@ function openShelfExport(){
  const current=renderExport
  window.shelfReady?.then(()=>{if(D.open&&D.classList.contains('export'))current()})
 }
+function themeVar(name,fallback){
+ const value=getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+ return value||fallback
+}
+function loadCoverImage(b){
+ const src=b?.cover||window.personalCovers?.[b.id]
+ if(!src)return Promise.resolve(null)
+ return new Promise(resolve=>{
+  const img=new Image()
+  img.onload=()=>resolve(img)
+  img.onerror=()=>resolve(null)
+  img.src=src
+ })
+}
+function wrapCanvasText(g,text,maxWidth){
+ const lines=[]
+ const keep=/^[。，、；：！？）》」』】,.!?;:]$/
+ let line=''
+ for(const ch of String(text||'')){
+  const next=line+ch
+  if(line&&g.measureText(next).width>maxWidth&&!keep.test(ch)){lines.push(line);line=ch===' '?'':ch}
+  else line=next
+ }
+ if(line)lines.push(line)
+ return lines
+}
+function fillTracked(g,text,x,y,tracking){
+ let cx=x
+ for(const ch of String(text||'')){
+  g.fillText(ch,cx,y)
+  cx+=g.measureText(ch).width+tracking
+ }
+ return cx-x
+}
+function fillStrong(g,text,x,y,maxWidth){
+ g.fillText(text,x,y,maxWidth)
+ g.save()
+ g.lineWidth=Math.max(0.6,g.lineWidth||1)
+ g.strokeStyle=g.fillStyle
+ g.strokeText(text,x,y,maxWidth)
+ g.restore()
+}
+function drawShareCover(g,b,img,x,y,w){
+ const h=w/0.68,{c,ink,accent}=paint(b)
+ g.save()
+ g.shadowColor='rgba(0,0,0,.14)'
+ g.shadowBlur=6
+ g.shadowOffsetX=1
+ g.shadowOffsetY=3
+ g.fillStyle=c
+ g.fillRect(x,y,w,h)
+ g.restore()
+ g.save()
+ g.beginPath()
+ g.rect(x,y,w,h)
+ g.clip()
+ if(img){
+  const ratio=img.naturalWidth/img.naturalHeight, box=w/h
+  let dw=w,dh=h,dx=x,dy=y
+  if(ratio>box){dw=h*ratio;dx=x-(dw-w)/2}
+  else{dh=w/ratio;dy=y-(dh-h)/2}
+  g.drawImage(img,dx,dy,dw,dh)
+ }else{
+  g.fillStyle=accent
+  g.beginPath()
+  g.ellipse(x+w*0.5,y+h*0.78,w*0.7,h*0.38,Math.PI/8,0,Math.PI*2)
+  g.fill()
+  g.fillStyle=ink
+  g.textAlign='left'
+  g.font='900 '+Math.round(w*0.13)+'px "Songti SC","STSong","宋体-简",serif'
+  wrapCanvasText(g,b.title.slice(0,19),w*0.82).slice(0,3).forEach((row,i)=>g.fillText(row,x+w*0.1,y+h*0.16+i*w*0.16))
+  g.font=Math.round(w*0.06)+'px "Songti SC","STSong","宋体-简",serif'
+  const author=(b.author||'文库').slice(0,12)
+  const aw=Math.min(w*0.62,g.measureText(author).width+w*0.08)
+  g.fillStyle='#fff'
+  g.fillRect(x+w*0.09,y+h*0.86,aw,h*0.08)
+  g.fillStyle='#292820'
+  g.fillText(author,x+w*0.11,y+h*0.92)
+ }
+ g.restore()
+ return h
+}
+async function drawAwardsShare(canvas,year){
+ const items=candidates(year)
+ const covers=await Promise.all(items.map((item,i)=>i<2?loadCoverImage(item.x):null))
+ const S=2, font='"Songti SC","STSong","宋体-简","SimSun",serif'
+ const bg=themeVar('--bg','#FFFFFF'), heading=themeVar('--heading','#22221f'), text=themeVar('--text','#22221f'), muted=themeVar('--muted','#797973'), rule=themeVar('--line','#aaa')
+ const padX=40*S, padTop=28*S, padBottom=28*S, contentW=1244*S, gap=24*S, inset=8*S
+ const colW=(contentW-gap*3)/4, innerW=colW-inset*2
+ const probe=document.createElement('canvas').getContext('2d')
+ const titles=items.map(({x},i)=>!x?'暂无候选':i==2&&!edition?(find(x.books?.[0])?.title||''):(x.title||''))
+ const notes=items.map(({note})=>note||'')
+ probe.font='700 '+(13*S)+'px '+font
+ const titleLines=titles.map(title=>wrapCanvasText(probe,title,innerW))
+ probe.font=(13*S)+'px '+font
+ const noteLines=notes.map(note=>note?wrapCanvasText(probe,note,innerW):[])
+ const titleH=Math.max(1,...titleLines.map(lines=>lines.length))*(21.45*S)
+ const noteH=Math.max(0,...noteLines.map(lines=>lines.length))*(21.45*S)
+ const headH=26*S+16*S+12*S
+ const cardH=9*S+21.45*S+200*S+12*S+titleH+(noteH?8*S+noteH:0)
+ const W=contentW+padX*2, H=padTop+headH+cardH+padBottom
+ canvas.width=W
+ canvas.height=H
+ const g=canvas.getContext('2d')
+ g.fillStyle=bg
+ g.fillRect(0,0,W,H)
+ g.fillStyle=heading
+ g.font='700 '+(26*S)+'px '+font
+ g.textAlign='left'
+ g.textBaseline='alphabetic'
+ g.lineWidth=1.15*S
+ const title=year+' awards'
+ fillTracked(g,title,padX,padTop+26*S,-1.3*S)
+ g.save()
+ g.strokeStyle=heading
+ g.lineWidth=0.9*S
+ let hx=padX
+ for(const ch of title){g.strokeText(ch,hx,padTop+26*S);hx+=g.measureText(ch).width-1.3*S}
+ g.restore()
+ g.strokeStyle=rule
+ g.lineWidth=S
+ g.beginPath()
+ g.moveTo(padX,padTop+26*S+16*S)
+ g.lineTo(padX+contentW,padTop+26*S+16*S)
+ g.stroke()
+ const top=padTop+headH
+ items.forEach((item,i)=>{
+  const x=padX+i*(colW+gap), innerX=x+inset
+  g.strokeStyle=rule
+  g.beginPath()
+  g.moveTo(x,top)
+  g.lineTo(x+colW,top)
+  g.stroke()
+  g.fillStyle=text
+  g.font='700 '+(13*S)+'px '+font
+  g.textAlign='center'
+  fillStrong(g,item.name,x+colW/2,top+9*S+13*S)
+  const stageTop=top+9*S+21.45*S
+  const stageH=200*S
+  if(!item.x){
+   g.fillStyle=muted
+   g.font=(13*S)+'px '+font
+   g.fillText('暂无候选',x+colW/2,stageTop+stageH/2)
+  }else if(i==2&&!edition){
+   g.fillStyle=text
+   g.font=(13*S)+'px '+font
+   g.textAlign='left'
+   const quote=String(item.x.body||'').slice(0,110)
+   const lines=wrapCanvasText(g,quote,innerW)
+   const lineH=21.45*S
+   const shown=lines.slice(0,Math.floor(stageH/lineH))
+   const block=shown.length*lineH
+   let y=stageTop+(stageH-block)/2+13*S
+   shown.forEach(row=>{g.fillText(row,innerX,y);y+=lineH})
+  }else if(i==3){
+   g.fillStyle=heading
+   g.font='700 '+(33*S)+'px '+font
+   g.textAlign='center'
+   fillStrong(g,item.x.author||'佚名',x+colW/2,stageTop+stageH/2+10*S,innerW)
+  }else{
+   const coverW=100*S
+   const coverH=coverW/0.68
+   drawShareCover(g,item.x,covers[i],x+(colW-coverW)/2,stageTop+(stageH-coverH)/2,coverW)
+  }
+  g.fillStyle=text
+  g.font='700 '+(13*S)+'px '+font
+  g.textAlign='center'
+  let y=stageTop+stageH+12*S+13*S
+  titleLines[i].forEach(row=>{fillStrong(g,row,x+colW/2,y,innerW);y+=21.45*S})
+  if(noteLines[i].length){
+   g.fillStyle=muted
+   g.font=(13*S)+'px '+font
+   g.textAlign='left'
+   y+=8*S
+   noteLines[i].forEach(row=>{g.fillText(row,innerX,y);y+=21.45*S})
+  }
+ })
+ return canvas
+}
+const awardsShareState={year:'',full:null,squares:[]}
+function awardShareTitle(item,i){
+ if(!item?.x)return '暂无候选'
+ if(i==2&&!edition)return find(item.x.books?.[0])?.title||''
+ return item.x.title||''
+}
+function drawAwardSquare(canvas,year,index,item,cover){
+ const font='"Songti SC","STSong","宋体-简","SimSun",serif'
+ const bg=themeVar('--bg','#FFFFFF'), heading=themeVar('--heading','#22221f'), text=themeVar('--text','#22221f'), muted=themeVar('--muted','#797973'), rule=themeVar('--line','#aaa')
+ const size=1080, pad=88, inner=size-pad*2
+ canvas.width=size
+ canvas.height=size
+ const g=canvas.getContext('2d')
+ g.fillStyle=bg
+ g.fillRect(0,0,size,size)
+ g.strokeStyle=rule
+ g.lineWidth=2
+ g.beginPath()
+ g.moveTo(pad,pad)
+ g.lineTo(size-pad,pad)
+ g.stroke()
+ g.fillStyle=text
+ g.font='700 28px '+font
+ g.textAlign='center'
+ g.textBaseline='alphabetic'
+ fillStrong(g,item.name,size/2,pad+42)
+ const stageTop=pad+72, stageH=620
+ if(!item.x){
+  g.fillStyle=muted
+  g.font='28px '+font
+  g.fillText('暂无候选',size/2,stageTop+stageH/2)
+ }else if(index==2&&!edition){
+  g.fillStyle=text
+  g.font='30px '+font
+  g.textAlign='left'
+  const quote=String(item.x.body||'').slice(0,110)
+  const lines=wrapCanvasText(g,quote,inner-24)
+  const lineH=52
+  const shown=lines.slice(0,Math.floor(stageH/lineH))
+  let y=stageTop+(stageH-shown.length*lineH)/2+30
+  shown.forEach(row=>{g.fillText(row,pad+12,y);y+=lineH})
+ }else if(index==3){
+  g.fillStyle=heading
+  g.font='700 72px '+font
+  g.textAlign='center'
+  fillStrong(g,item.x.author||'佚名',size/2,stageTop+stageH/2+18,inner)
+ }else{
+  const coverW=280
+  const coverH=coverW/0.68
+  drawShareCover(g,item.x,cover, (size-coverW)/2, stageTop+(stageH-coverH)/2, coverW)
+ }
+ g.fillStyle=text
+ g.font='700 30px '+font
+ g.textAlign='center'
+ const title=awardShareTitle(item,index)
+ const titleLines=wrapCanvasText(g,title,inner)
+ let y=stageTop+stageH+48
+ titleLines.slice(0,2).forEach(row=>{fillStrong(g,row,size/2,y,inner);y+=42})
+ if(item.note){
+  g.fillStyle=muted
+  g.font='26px '+font
+  g.textAlign='left'
+  wrapCanvasText(g,item.note,inner).slice(0,3).forEach(row=>{g.fillText(row,pad,y+8);y+=38})
+ }
+ g.fillStyle=muted
+ g.font='24px '+font
+ g.textAlign='center'
+ g.fillText(year+' awards',size/2,size-52)
+ return canvas
+}
+function awardSquareName(year,index){
+ return String(year)+'-awards-'+(index+1)+'-'+names[index]+'.png'
+}
+function saveAwardsShare(){
+ if(awardsShareState.full)downloadCanvas(awardsShareState.full,String(awardsShareState.year||ay)+'-awards.png')
+}
+function saveAwardSquare(i){
+ const canvas=awardsShareState.squares[i]
+ if(canvas)downloadCanvas(canvas,awardSquareName(awardsShareState.year||ay,i))
+}
+async function saveAllAwardSquares(){
+ for(let i=0;i<awardsShareState.squares.length;i++){
+  saveAwardSquare(i)
+  await new Promise(r=>setTimeout(r,350))
+ }
+}
+async function openAwardsShare(year=ay){
+ tip.style.display='none'
+ D.className='export awards-share'
+ D.innerHTML=`<div class="export-head"><strong>${esc(year)} awards</strong><button type="button" onclick="D.close()">×</button></div>
+ <div class="awards-share-preview">正在生成分享图…</div>
+ <div class="export-cards awards-share-cards"></div>
+ <div class="export-bottom"><p>整图按奖项页样式生成，每一块另存为 1:1 图片。手机上可以长按保存。</p><div><button type="button" onclick="saveAwardsShare()">下载整图</button><button type="button" onclick="saveAllAwardSquares()">保存全部方图</button></div></div>`
+ D.onclick=e=>{if(e.target===D)D.close()}
+ D.showModal()
+ const items=candidates(year)
+ const covers=await Promise.all(items.map((item,i)=>i<2?loadCoverImage(item.x):null))
+ const canvas=document.createElement('canvas')
+ await drawAwardsShare(canvas,year)
+ if(!D.open||!D.classList.contains('awards-share'))return
+ awardsShareState.year=String(year)
+ awardsShareState.full=canvas
+ awardsShareState.squares=[]
+ const preview=D.querySelector('.awards-share-preview')
+ const img=document.createElement('img')
+ img.alt=year+' awards'
+ img.src=canvas.toDataURL('image/png')
+ preview.replaceChildren(img)
+ const holder=D.querySelector('.awards-share-cards')
+ items.forEach((item,i)=>{
+  const square=document.createElement('canvas')
+  drawAwardSquare(square,year,i,item,covers[i])
+  awardsShareState.squares.push(square)
+  const card=document.createElement('div')
+  card.className='export-card awards-share-card'
+  const shot=document.createElement('img')
+  shot.alt=year+' '+item.name
+  shot.src=square.toDataURL('image/png')
+  card.append(shot)
+  const foot=document.createElement('div')
+  foot.className='export-card-foot'
+  foot.innerHTML=`<span>${esc(item.name)}</span><button type="button" onclick="saveAwardSquare(${i})">保存</button>`
+  card.append(foot)
+  holder.append(card)
+ })
+}
 function poster(award,t=ay){
 if(award){
- modal('分享图','<div class="row"><input type=color value="#f4f1ec" oninput="draw(this.value)"><a download="fishbook.png" id="save">下载 PNG</a></div><canvas width="1080" height="1350"></canvas>')
- window.draw=bg=>{let c=D.querySelector('canvas'),g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,1080,1350);g.fillStyle='#222';g.font='bold 60px "Songti SC","STSong","宋体-简",serif';g.fillText(t+' awards',65,130)
- candidates(t).forEach(({name,x,note},i)=>{g.font='28px "Songti SC","STSong","宋体-简",serif';g.fillText(name,65,260+i*236);g.font='bold 40px "Songti SC","STSong","宋体-简",serif';g.fillText((i==3?x?.author:x?.title||x?.body)?.slice(0,23)||'—',65,330+i*236,945);g.font='26px "Songti SC","STSong","宋体-简",serif';g.fillText(note,65,388+i*236,945)})
- g.fillStyle='#222';g.font='32px "Songti SC","STSong","宋体-简",serif';$('#save').href=c.toDataURL()}
- draw('#f4f1ec')
+ openAwardsShare(t)
  return
 }
 const group=typeof t==='number'?shelfGroups[t]:null

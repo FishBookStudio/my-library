@@ -66,6 +66,12 @@ dialog.export::backdrop{background:var(--backdrop)}
 .export-bottom div{display:flex;gap:18px}
 .export-bottom button{padding:2px 0;color:var(--text);font:700 13px/1.5 "Songti SC","STSong","宋体-简",serif;border-bottom:1px solid var(--text);border-radius:0}
 @media(max-width:700px){dialog.export{padding:20px 16px}.export-head{align-items:flex-start;flex-direction:column}.export-tools{justify-content:flex-start}.export-bottom{align-items:flex-start;flex-direction:column}}
+dialog.awards-share .export-head button{padding:2px 8px;color:var(--muted);font-size:22px;line-height:1}
+.awards-share-preview{margin:22px 0 8px;color:var(--muted);font:13px/1.6 "Songti SC","STSong","宋体-简",serif}
+.awards-share-preview img{display:block;width:100%;height:auto;background:var(--bg);box-shadow:0 8px 28px var(--shadow)}
+.awards-share-cards{padding-top:8px}
+.awards-share-card{width:min(220px,68vw)}
+.awards-share-card img{aspect-ratio:1/1;background:var(--bg)}
 #calendar h2{border-bottom:0;padding-bottom:6px;margin-bottom:18px;font-size:30px;letter-spacing:-1.1px}
 #calendar .week small{text-align:center;padding:0 0 16px;font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--muted)}
 #calendar .day{border-top:1px solid var(--line);min-height:max(clamp(108px,10vw,156px),calc(42px + var(--lanes)*14px));padding:9px 0 0 10px}
